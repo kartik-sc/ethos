@@ -4,6 +4,9 @@ A single-user personal command centre and lightweight PKM. Product requirements 
 [`ETHOS_BUILD_SPEC.md`](ETHOS_BUILD_SPEC.md); agent rules in [`CLAUDE.md`](CLAUDE.md); the
 milestone checklist in [`IMPLEMENTATION_ROADMAP.md`](IMPLEMENTATION_ROADMAP.md).
 
+For a Windows Docker quick start, use [`RUN_ETHOS.md`](RUN_ETHOS.md) or run
+[`run-ethos.ps1`](run-ethos.ps1).
+
 ## Architecture
 
 ```
@@ -17,15 +20,15 @@ One repository, one database, five long-running containers. The API and worker s
 `backend/` codebase and image. The browser only ever talks to one origin: Caddy in
 production, the Next.js dev rewrite locally.
 
-| Path | Contents |
-|---|---|
-| `backend/app/core` | Settings (validated at start-up), database engine, JSON logging |
-| `backend/app/<domain>` | One package per domain: `models`, `schemas`, `service`, `router` |
-| `backend/app/worker` | Background worker entry point |
-| `backend/alembic` | Migrations |
-| `frontend/src/app` | App Router routes; `(workspace)` holds the shell-wrapped pages |
-| `frontend/src/components` | `shell/`, `home/`, `system/`, `settings/`, shadcn `ui/` |
-| `frontend/src/lib` | Typed API client, pure helpers, shared types |
+| Path                      | Contents                                                         |
+| ------------------------- | ---------------------------------------------------------------- |
+| `backend/app/core`        | Settings (validated at start-up), database engine, JSON logging  |
+| `backend/app/<domain>`    | One package per domain: `models`, `schemas`, `service`, `router` |
+| `backend/app/worker`      | Background worker entry point                                    |
+| `backend/alembic`         | Migrations                                                       |
+| `frontend/src/app`        | App Router routes; `(workspace)` holds the shell-wrapped pages   |
+| `frontend/src/components` | `shell/`, `home/`, `system/`, `settings/`, shadcn `ui/`          |
+| `frontend/src/lib`        | Typed API client, pure helpers, shared types                     |
 
 ### Decisions taken in Phase 0
 
@@ -87,15 +90,15 @@ deploys with `-f compose.yaml` only, so the database is never published.
 
 ## Checks
 
-| | Command (run in the package directory) |
-|---|---|
-| Backend format/lint | `uv run ruff format --check . && uv run ruff check .` |
-| Backend types | `uv run mypy app tests alembic/env.py` |
-| Backend tests | `uv run pytest` (needs the compose `db`; creates `ethos_test` itself) |
-| Frontend format/lint | `pnpm format:check && pnpm lint` |
-| Frontend types | `pnpm typecheck` |
-| Frontend tests | `pnpm test` |
-| Frontend build | `pnpm build` |
+|                      | Command (run in the package directory)                                |
+| -------------------- | --------------------------------------------------------------------- |
+| Backend format/lint  | `uv run ruff format --check . && uv run ruff check .`                 |
+| Backend types        | `uv run mypy app tests alembic/env.py`                                |
+| Backend tests        | `uv run pytest` (needs the compose `db`; creates `ethos_test` itself) |
+| Frontend format/lint | `pnpm format:check && pnpm lint`                                      |
+| Frontend types       | `pnpm typecheck`                                                      |
+| Frontend tests       | `pnpm test`                                                           |
+| Frontend build       | `pnpm build`                                                          |
 
 GitHub Actions (`.github/workflows/ci.yml`) runs all of these on every push and pull
 request, against a PostgreSQL 18 service, and then builds both images.
@@ -108,42 +111,42 @@ models and migrations match, so a missing migration fails CI.
 All settings are environment variables; see [`.env.example`](.env.example). The backend
 refuses to start if a value is missing or invalid, and validation errors never echo values.
 
-| Variable | Used by | Notes |
-|---|---|---|
-| `ENVIRONMENT` | backend | `development`, `test` or `production`. Production disables `/api/docs` |
-| `LOG_LEVEL` | backend | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
-| `DEFAULT_TIMEZONE` | backend | IANA name; default `Asia/Kolkata`. Only the initial value: the timezone is then set in Settings |
-| `DATABASE_URL` | backend | Must use `postgresql+psycopg://`. Compose builds it from `POSTGRES_*` |
-| `TEST_DATABASE_URL` | tests | Separate database; tests drop and recreate its schema |
-| `WORKER_HEARTBEAT_SECONDS` | worker, api | 5–300, default 30 |
-| `FILE_STORAGE_DIR` | api, worker | Uploaded files. Default `data/files` (host); `/data/files` on the `files` volume in compose |
-| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | compose | Use a URL-safe password (e.g. `openssl rand -hex 24`) |
-| `POSTGRES_PORT` | compose (dev) | Host port for the dev override |
-| `SITE_ADDRESS` | Caddy | `:80` locally; the domain in production (Caddy provisions HTTPS) |
-| `BIND_ADDRESS` | compose | Interface Caddy publishes on. Default `127.0.0.1`; `0.0.0.0` only once sign-in exists |
-| `HTTP_PORT` / `HTTPS_PORT` | compose | `80`/`443` in production |
-| `API_ORIGIN` | `next dev` | Dev proxy target, default `http://127.0.0.1:8000` |
+| Variable                                              | Used by       | Notes                                                                                           |
+| ----------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------- |
+| `ENVIRONMENT`                                         | backend       | `development`, `test` or `production`. Production disables `/api/docs`                          |
+| `LOG_LEVEL`                                           | backend       | `DEBUG`, `INFO`, `WARNING`, `ERROR`                                                             |
+| `DEFAULT_TIMEZONE`                                    | backend       | IANA name; default `Asia/Kolkata`. Only the initial value: the timezone is then set in Settings |
+| `DATABASE_URL`                                        | backend       | Must use `postgresql+psycopg://`. Compose builds it from `POSTGRES_*`                           |
+| `TEST_DATABASE_URL`                                   | tests         | Separate database; tests drop and recreate its schema                                           |
+| `WORKER_HEARTBEAT_SECONDS`                            | worker, api   | 5–300, default 30                                                                               |
+| `FILE_STORAGE_DIR`                                    | api, worker   | Uploaded files. Default `data/files` (host); `/data/files` on the `files` volume in compose     |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | compose       | Use a URL-safe password (e.g. `openssl rand -hex 24`)                                           |
+| `POSTGRES_PORT`                                       | compose (dev) | Host port for the dev override                                                                  |
+| `SITE_ADDRESS`                                        | Caddy         | `:80` locally; the domain in production (Caddy provisions HTTPS)                                |
+| `BIND_ADDRESS`                                        | compose       | Interface Caddy publishes on. Default `127.0.0.1`; `0.0.0.0` only once sign-in exists           |
+| `HTTP_PORT` / `HTTPS_PORT`                            | compose       | `80`/`443` in production                                                                        |
+| `API_ORIGIN`                                          | `next dev`    | Dev proxy target, default `http://127.0.0.1:8000`                                               |
 
 ## API
 
 FastAPI serves OpenAPI docs at `/api/docs` outside production.
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/v1/health/live` | Process liveness, no dependencies. Used by the container healthcheck |
-| GET | `/api/v1/health` | Database and worker status. `200` when ok/degraded, `503` when the database is down |
-| GET | `/api/v1/tasks?view=open\|done\|trash` | Open tasks by deadline; done/cancelled newest first (last 100); Trash |
-| POST | `/api/v1/tasks` | Create a task |
-| PATCH | `/api/v1/tasks/{id}` | Partial update; `status` stamps `completed_at` / `cancelled_at` |
-| DELETE | `/api/v1/tasks/{id}` | Move to Trash (soft delete) |
-| POST | `/api/v1/tasks/{id}/restore` | Restore from Trash |
-| GET | `/api/v1/tasks/next-action` | The one highlighted task and why |
-| POST | `/api/v1/tasks/next-action/override` | Record that the owner picked a different task; honoured for the rest of the day |
-| GET | `/api/v1/projects?view=active\|trash` | Projects with live task counts and next task deadline |
-| POST | `/api/v1/projects` | Create a project |
-| GET / PATCH | `/api/v1/projects/{id}` | Read or partially update a project |
-| DELETE | `/api/v1/projects/{id}` | Move the project and its live tasks to Trash together |
-| POST | `/api/v1/projects/{id}/restore` | Restore the project and the tasks trashed with it |
+| Method      | Path                                   | Purpose                                                                             |
+| ----------- | -------------------------------------- | ----------------------------------------------------------------------------------- |
+| GET         | `/api/v1/health/live`                  | Process liveness, no dependencies. Used by the container healthcheck                |
+| GET         | `/api/v1/health`                       | Database and worker status. `200` when ok/degraded, `503` when the database is down |
+| GET         | `/api/v1/tasks?view=open\|done\|trash` | Open tasks by deadline; done/cancelled newest first (last 100); Trash               |
+| POST        | `/api/v1/tasks`                        | Create a task                                                                       |
+| PATCH       | `/api/v1/tasks/{id}`                   | Partial update; `status` stamps `completed_at` / `cancelled_at`                     |
+| DELETE      | `/api/v1/tasks/{id}`                   | Move to Trash (soft delete)                                                         |
+| POST        | `/api/v1/tasks/{id}/restore`           | Restore from Trash                                                                  |
+| GET         | `/api/v1/tasks/next-action`            | The one highlighted task and why                                                    |
+| POST        | `/api/v1/tasks/next-action/override`   | Record that the owner picked a different task; honoured for the rest of the day     |
+| GET         | `/api/v1/projects?view=active\|trash`  | Projects with live task counts and next task deadline                               |
+| POST        | `/api/v1/projects`                     | Create a project                                                                    |
+| GET / PATCH | `/api/v1/projects/{id}`                | Read or partially update a project                                                  |
+| DELETE      | `/api/v1/projects/{id}`                | Move the project and its live tasks to Trash together                               |
+| POST        | `/api/v1/projects/{id}/restore`        | Restore the project and the tasks trashed with it                                   |
 
 | GET | `/api/v1/goals?view=active\|trash` | Goals with derived progress |
 | POST | `/api/v1/goals` | Create a goal |
@@ -203,10 +206,10 @@ or 24 months back). Weeks run Monday to Sunday and months are calendar months, b
 owner's timezone; every number comes with the window before it for comparison.
 
 - **Tasks:** completed, cancelled and created; completions per day and per life area.
-- **Deadlines:** *met* = completed on or before the due date; *missed* = the date has passed
+- **Deadlines:** _met_ = completed on or before the due date; _missed_ = the date has passed
   without that. Deadlines still ahead are neither. Cancelled tasks are left out.
 - **Habits:** done out of what came due. Today, and a weekly habit's current week, only count
-  once done; what is still possible is reported as *open*, never as missed. A weekly habit's
+  once done; what is still possible is reported as _open_, never as missed. A weekly habit's
   week belongs to the window its Monday falls in.
 - **Inbox:** captured, processed and median time to process. **Notes:** notes saved.
 - **Observations** (`app/analytics/rules.py`) are plain statements generated from the numbers,
@@ -218,15 +221,15 @@ owner's timezone; every number comes with the window before it for comparison.
 Inbox; `/` lists commands. Commands are parsed deterministically in the backend
 (`app/commands/parser.py`); nothing is guessed, and a missing essential detail gets one question.
 
-| Command | Example |
-|---|---|
-| `/task` (`/t`) | `/task Finish DBMS report by fri !high #academics @portfolio 45m` |
-| `/deadline` (`/d`) | `/deadline Scholarship form 20 nov` (a date is required) |
-| `/capture` (`/c`) | `/capture call the bank about the card` |
-| `/habit` (`/h`) | `/habit leetcode 90` · `/habit sleep 23:30-07:00` · `/habit gym` |
-| `/note` (`/n`) | `/note Graph theory` (opens it) |
-| `/project` (`/p`) · `/goal` (`/g`) | `/project Portfolio site by 2026-12-31 #career` |
-| `/search` (`/s`) | `/search dbms` |
+| Command                            | Example                                                           |
+| ---------------------------------- | ----------------------------------------------------------------- |
+| `/task` (`/t`)                     | `/task Finish DBMS report by fri !high #academics @portfolio 45m` |
+| `/deadline` (`/d`)                 | `/deadline Scholarship form 20 nov` (a date is required)          |
+| `/capture` (`/c`)                  | `/capture call the bank about the card`                           |
+| `/habit` (`/h`)                    | `/habit leetcode 90` · `/habit sleep 23:30-07:00` · `/habit gym`  |
+| `/note` (`/n`)                     | `/note Graph theory` (opens it)                                   |
+| `/project` (`/p`) · `/goal` (`/g`) | `/project Portfolio site by 2026-12-31 #career`                   |
+| `/search` (`/s`)                   | `/search dbms`                                                    |
 
 - Dates: `today`, `tomorrow`/`tmrw`, weekday names (next occurrence, today included),
   `in 3 days`, `in 2 weeks`, `2026-12-31`, `20/11` (day first), `20 nov`, `nov 20 2027`. After
@@ -248,9 +251,9 @@ Inbox; `/` lists commands. Commands are parsed deterministically in the backend
   If the note changed elsewhere, the server merges three ways (`app/notes/merge.py`): edits to
   different lines combine, tags merge with removals winning, and the other version is kept in
   History. Edits to the same lines (or two different renames) are not merged: nothing is saved,
-  your text stays in the editor, and you can *Merge by hand* (both sides between
-  `<<<<<<< yours` / `=======` / `>>>>>>> other version` markers), *Keep mine* (the other version
-  goes to History) or *Use the other version* (asks before discarding yours).
+  your text stays in the editor, and you can _Merge by hand_ (both sides between
+  `<<<<<<< yours` / `=======` / `>>>>>>> other version` markers), _Keep mine_ (the other version
+  goes to History) or _Use the other version_ (asks before discarding yours).
 - **History:** a snapshot per save, with saves under 10 minutes apart sharing one; the latest 50
   are kept. Restoring a version saves it as a new one.
 - **Wiki-links:** `[[Title]]`, `[[Title|shown text]]`, and `[[task:…]]`, `[[project:…]]`,
@@ -289,7 +292,7 @@ Inbox; `/` lists commands. Commands are parsed deterministically in the backend
   in the owner's timezone), starting on a quarter hour, never before now.
 - **Nothing existing moves.** Calendar events, habit sessions and earlier blocks are all busy
   time; a new block never overlaps them. If nothing fits, the API says so (`409`, or the plan's
-  *Doesn't fit* list) instead of overbooking.
+  _Doesn't fit_ list) instead of overbooking.
 - A block lasts the task's planned duration, or the default duration from Settings.
 - **Schedule** (in a task's editor) places one block before the task's deadline, within 14
   days; an overdue task can still be scheduled by hand. A task has at most one upcoming block.
@@ -298,7 +301,7 @@ Inbox; `/` lists commands. Commands are parsed deterministically in the backend
   are listed, not rescheduled: missed work is never pushed forward automatically.
 - Blocks are stored as UTC instants and the API returns UTC. Each block carries its own pending
   Google Calendar change (`sync_op`), so nothing is lost while the calendar is unavailable;
-  until Google Calendar is connected every Ethos block reads *not synced*. A block Google never
+  until Google Calendar is connected every Ethos block reads _not synced_. A block Google never
   saw is deleted outright; one it has seen is kept until the deletion syncs.
 - Closing or trashing a task (or trashing its project or a habit) frees its upcoming blocks;
   past blocks stay as history. Restoring it later never brings old blocks back over time that
@@ -311,7 +314,7 @@ Inbox; `/` lists commands. Commands are parsed deterministically in the backend
   update entry exists, and the database rejects one. Creates use an id derived from the block, so
   a crash between the provider call and the commit never creates a second event. An outage
   leaves changes pending without using up attempts; a rejected change is retried up to five
-  times, then shows as *sync failed*. Until Google Calendar is connected, `get_provider()`
+  times, then shows as _sync failed_. Until Google Calendar is connected, `get_provider()`
   returns nothing and changes wait. The suite exercises all of this with an in-memory fake.
 
 ### Habit sessions
@@ -327,7 +330,7 @@ and planning runs it first so task work never takes a session's time.
 - A session is **done** when that day's entry meets the habit, and **missed** once it ends
   without one.
 - **Protected daily habit (LeetCode):** a missed session immediately gets another free slot
-  later the same day at full length (marked *recovery*). If none exists it stays missed and Home
+  later the same day at full length (marked _recovery_). If none exists it stays missed and Home
   shows "no free 2h slot left today". It is never shortened or moved to tomorrow. Protected
   sessions are fixed and can't be removed.
 - **Weekly habits:** a missed session is replaced across the rest of the week, around fixed
@@ -347,7 +350,7 @@ with a capture token from Settings → Capture. Setup and details are in
 ### Installing and the phone
 
 Ethos ships a web manifest (`src/app/manifest.ts`) and icons, so Chrome or Edge on Windows can
-install it (address bar → *Install*), and Safari on iPhone can *Add to Home Screen*, which opens
+install it (address bar → _Install_), and Safari on iPhone can _Add to Home Screen_, which opens
 it full-screen. There is deliberately no service worker: notes are online-only and nothing is
 cached for offline use. Installing from another device needs HTTPS, so it works on the VPS
 deployment rather than over a local IP.
@@ -395,13 +398,13 @@ API; the capture endpoint already refuses anything without a live token.
 - **Measure:** `check`, `amount` (a unit and optional target per entry) or `span` (start and end
   time; hours are derived and cross midnight, e.g. sleep).
 - **One entry per habit per day.** Missed days are derived from the schedule, never stored. An entry
-  below its target is *partial*: it shows, but does not count as done.
+  below its target is _partial_: it shows, but does not count as done.
 - **Streaks:** daily habits count scheduled days back from today; rest days are skipped and an
   unfinished today does not break the streak. Weekly habits count consecutive weeks that hit
   their target; the current week only adds once it is met.
 - A habit starts on its creation day, or earlier if older days are backfilled.
 - The migration seeds the spec's protected daily LeetCode habit (120 min) with a fixed
-  two-hour calendar session; see *Habit sessions*.
+  two-hour calendar session; see _Habit sessions_.
 - Goals show how many habits link to them. Habit consistency is not folded into the goal's task
   percentage, because the two measure different things.
 
