@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/page-header";
+import { AccountSetting } from "@/components/settings/account-setting";
 import { ArchiveSetting } from "@/components/settings/archive-setting";
 import { CaptureTokensSetting } from "@/components/settings/capture-tokens-setting";
 import { QuotesSetting } from "@/components/settings/quotes-setting";
@@ -34,6 +35,20 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-8 md:px-10 md:py-14">
       <PageHeader title="Settings" description="Preferences for this Ethos workspace." />
+
+      <section aria-labelledby="account-heading">
+        <h2 id="account-heading" className="micro-label">
+          Account
+        </h2>
+        <div className="divide-y divide-border">
+          <SettingRow
+            label="Signed in as"
+            description="Only the owner account can sign in. Signing out everywhere ends every browser and phone session."
+          >
+            <AccountSetting />
+          </SettingRow>
+        </div>
+      </section>
 
       <section aria-labelledby="appearance-heading">
         <h2 id="appearance-heading" className="micro-label">

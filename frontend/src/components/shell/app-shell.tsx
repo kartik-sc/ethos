@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { SessionGuard } from "@/components/auth/session-guard";
 import { CommandPalette } from "@/components/command/command-palette";
 
 import { MobileNav, MobileTopBar } from "./mobile-nav";
@@ -23,6 +24,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
       <MobileNav />
       <CommandPalette />
+      <SessionGuard />
     </div>
   );
 }
