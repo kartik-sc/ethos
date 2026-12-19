@@ -23,7 +23,20 @@ if "test" not in _test_db_name:
     raise RuntimeError(f"TEST_DATABASE_URL must name a test database, got {_test_db_name!r}")
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["ENVIRONMENT"] = "test"
+# Sign-in settings are pinned so a developer's real .env (Google credentials, dev login) cannot
+# change what the suite exercises.
 OWNER_EMAIL = os.environ["OWNER_EMAIL"] = "owner@example.com"
+os.environ.update(
+    {
+        "GOOGLE_CLIENT_ID": "",
+        "GOOGLE_CLIENT_SECRET": "",
+        "AUTH_DEV_LOGIN": "false",
+        "PUBLIC_BASE_URL": "http://localhost:8080",
+        "EXTRA_ALLOWED_ORIGINS": "",
+        "SESSION_IDLE_DAYS": "14",
+        "SESSION_MAX_DAYS": "30",
+    }
+)
 
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
