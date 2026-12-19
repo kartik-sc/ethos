@@ -132,7 +132,9 @@ def test_the_outbox_cannot_hold_an_update_that_would_be_marked_synced(session: S
             text("UPDATE calendar_blocks SET sync_op = 'update' WHERE id = :id"), {"id": created.id}
         )
     session.rollback()
-    assert session.get(CalendarBlock, created.id).sync_op is SyncOp.CREATE
+    refreshed = session.get(CalendarBlock, created.id)
+    assert refreshed is not None
+    assert refreshed.sync_op is SyncOp.CREATE
 
 
 def test_without_a_connection_nothing_is_pushed() -> None:

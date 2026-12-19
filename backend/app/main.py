@@ -1,6 +1,8 @@
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 
 from app.analytics.router import router as analytics_router
+from app.auth.deps import require_owner
+from app.auth.router import router as auth_router
 from app.calendar.router import router as calendar_router
 from app.commands.router import router as commands_router
 from app.core.config import get_settings
@@ -10,7 +12,7 @@ from app.files.router import router as files_router
 from app.goals.router import router as goals_router
 from app.habits.router import router as habits_router
 from app.inbox.router import router as inbox_router
-from app.integrations.router import router as integrations_router
+from app.integrations.router import capture_router, tokens_router
 from app.notes.router import router as notes_router
 from app.preferences.router import router as preferences_router
 from app.projects.router import router as projects_router
@@ -33,23 +35,33 @@ def create_app() -> FastAPI:
         openapi_url="/api/openapi.json" if docs_enabled else None,
     )
 
+    # Fail closed: a router added to `owner` is protected without anyone remembering to say so.
+    owner = APIRouter(dependencies=[Depends(require_owner)])
+    for router in (
+        tasks_router,
+        projects_router,
+        goals_router,
+        habits_router,
+        inbox_router,
+        preferences_router,
+        quotes_router,
+        dashboard_router,
+        search_router,
+        notes_router,
+        commands_router,
+        analytics_router,
+        files_router,
+        tokens_router,
+        calendar_router,
+    ):
+        owner.include_router(router)
+
     v1 = APIRouter(prefix="/api/v1")
+    v1.include_router(auth_router)
     v1.include_router(system_router)
-    v1.include_router(tasks_router)
-    v1.include_router(projects_router)
-    v1.include_router(goals_router)
-    v1.include_router(habits_router)
-    v1.include_router(inbox_router)
-    v1.include_router(preferences_router)
-    v1.include_router(quotes_router)
-    v1.include_router(dashboard_router)
-    v1.include_router(search_router)
-    v1.include_router(notes_router)
-    v1.include_router(commands_router)
-    v1.include_router(analytics_router)
-    v1.include_router(files_router)
-    v1.include_router(integrations_router)
-    v1.include_router(calendar_router)
+    # Capture clients authenticate with their own bearer token, never the browser session.
+    v1.include_router(capture_router)
+    v1.include_router(owner)
     app.include_router(v1)
     return app
 

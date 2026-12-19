@@ -1,5 +1,6 @@
 import os
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,7 @@ if "test" not in _test_db_name:
     raise RuntimeError(f"TEST_DATABASE_URL must name a test database, got {_test_db_name!r}")
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["ENVIRONMENT"] = "test"
+OWNER_EMAIL = os.environ["OWNER_EMAIL"] = "owner@example.com"
 
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
@@ -77,6 +79,8 @@ def _truncate(db_session: Session) -> None:
             "tags",
             "integration_tokens",
             "calendar_blocks",
+            "owner",
+            "auth_sessions",
         )
     )
     db_session.execute(text(f"TRUNCATE {tables} CASCADE"))
@@ -94,8 +98,23 @@ def session(migrated_database: None) -> Iterator[Session]:
 
 
 @pytest.fixture
-def client(session: Session) -> Iterator[TestClient]:
+def anonymous_client(session: Session) -> Iterator[TestClient]:
     from app.main import app
 
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def client(session: Session, anonymous_client: TestClient) -> TestClient:
+    """A browser signed in as the owner, sending its CSRF token on every request."""
+    from app.auth import service
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    row, raw = service.open_session(
+        session, service.GOOGLE, OWNER_EMAIL, datetime.now(UTC), settings
+    )
+    anonymous_client.cookies.set(settings.session_cookie_name, raw)
+    anonymous_client.headers["X-CSRF-Token"] = row.csrf_token
+    return anonymous_client

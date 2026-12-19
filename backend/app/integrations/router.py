@@ -23,7 +23,10 @@ from app.integrations.schemas import (
 from app.notes.service import NotesError
 from app.preferences.deps import TimezoneDep
 
-router = APIRouter(tags=["integrations"])
+# Managing tokens needs the owner's browser session (applied in main.py). The capture endpoints
+# accept only a bearer token: it is a narrow, revocable credential, not a login.
+tokens_router = APIRouter(tags=["integrations"])
+capture_router = APIRouter(tags=["integrations"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
 UNAUTHORIZED = HTTPException(
@@ -43,18 +46,20 @@ def require_capture_token(
         raise UNAUTHORIZED
 
 
-@router.get("/integration-tokens")
+@tokens_router.get("/integration-tokens")
 def list_tokens(session: SessionDep) -> list[TokenRead]:
     return [TokenRead.model_validate(token) for token in service.list_tokens(session)]
 
 
-@router.post("/integration-tokens", status_code=status.HTTP_201_CREATED)
+@tokens_router.post("/integration-tokens", status_code=status.HTTP_201_CREATED)
 def create_token(data: TokenCreate, session: SessionDep) -> TokenCreated:
     token, raw = service.create_token(session, data.name)
     return TokenCreated(**TokenRead.model_validate(token).model_dump(), token=raw)
 
 
-@router.delete("/integration-tokens/{token_id}", responses={404: {"description": "Not found"}})
+@tokens_router.delete(
+    "/integration-tokens/{token_id}", responses={404: {"description": "Not found"}}
+)
 def revoke_token(token_id: uuid.UUID, session: SessionDep) -> TokenRead:
     try:
         return TokenRead.model_validate(service.revoke_token(session, token_id, datetime.now(UTC)))
@@ -62,7 +67,7 @@ def revoke_token(token_id: uuid.UUID, session: SessionDep) -> TokenRead:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Token not found") from None
 
 
-@router.post(
+@capture_router.post(
     "/capture",
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_capture_token)],
@@ -81,7 +86,7 @@ def capture(
     return service.capture(session, data.text, local_today(now, timezone), now, interpreter)
 
 
-@router.get(
+@capture_router.get(
     "/clip/folders",
     dependencies=[Depends(require_capture_token)],
     responses={401: {"description": "Missing, unknown or revoked token"}},
@@ -91,7 +96,7 @@ def clip_folders(session: SessionDep) -> ClipFolders:
     return clip.folders(session)
 
 
-@router.post(
+@capture_router.post(
     "/clip",
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_capture_token)],
