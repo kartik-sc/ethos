@@ -27,6 +27,7 @@ Thumbs.db
 
 # Local tooling state
 .remember/
+.claude/handoff/
 
 # Playwright MCP artefacts
 .playwright-mcp/

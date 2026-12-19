@@ -21,6 +21,8 @@ At the start of work:
 5. If the repo is empty, scaffold the agreed stack. If it already contains useful code, adapt it incrementally.
 6. Remember: NEVER MAKE ANY COMMIT ANYWHERE. Don't leave co-author trails or anything, still make sure to make proper commits with conventional commit msgs, but not too specific, just basic stuff, basic commits at proper intervals while say building a feature. make those commits and push but only if you aren't leaving a co-author trail.
 
+**Model switches.** A new session or a model change (Opus, Sonnet, Haiku) loses the prompt cache. If `.claude/handoff/` exists, read its `README.md`, `STATE.md` and `REPO_MAP.md` first instead of re-exploring the repository, and update `STATE.md` at the end of each slice and before the owner switches model. It is local and git-ignored; never put secrets in it.
+
 Do not ask the owner to reconfirm decisions already present in the spec. Resolve ordinary implementation details independently using current official documentation.
 
 ## 3. Non-negotiable product constraints
