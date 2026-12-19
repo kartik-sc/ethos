@@ -111,21 +111,110 @@ models and migrations match, so a missing migration fails CI.
 All settings are environment variables; see [`.env.example`](.env.example). The backend
 refuses to start if a value is missing or invalid, and validation errors never echo values.
 
-| Variable                                              | Used by       | Notes                                                                                           |
-| ----------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------- |
-| `ENVIRONMENT`                                         | backend       | `development`, `test` or `production`. Production disables `/api/docs`                          |
-| `LOG_LEVEL`                                           | backend       | `DEBUG`, `INFO`, `WARNING`, `ERROR`                                                             |
-| `DEFAULT_TIMEZONE`                                    | backend       | IANA name; default `Asia/Kolkata`. Only the initial value: the timezone is then set in Settings |
-| `DATABASE_URL`                                        | backend       | Must use `postgresql+psycopg://`. Compose builds it from `POSTGRES_*`                           |
-| `TEST_DATABASE_URL`                                   | tests         | Separate database; tests drop and recreate its schema                                           |
-| `WORKER_HEARTBEAT_SECONDS`                            | worker, api   | 5–300, default 30                                                                               |
-| `FILE_STORAGE_DIR`                                    | api, worker   | Uploaded files. Default `data/files` (host); `/data/files` on the `files` volume in compose     |
-| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | compose       | Use a URL-safe password (e.g. `openssl rand -hex 24`)                                           |
-| `POSTGRES_PORT`                                       | compose (dev) | Host port for the dev override                                                                  |
-| `SITE_ADDRESS`                                        | Caddy         | `:80` locally; the domain in production (Caddy provisions HTTPS)                                |
-| `BIND_ADDRESS`                                        | compose       | Interface Caddy publishes on. Default `127.0.0.1`; `0.0.0.0` only once sign-in exists           |
-| `HTTP_PORT` / `HTTPS_PORT`                            | compose       | `80`/`443` in production                                                                        |
-| `API_ORIGIN`                                          | `next dev`    | Dev proxy target, default `http://127.0.0.1:8000`                                               |
+| Variable                                              | Used by       | Notes                                                                                            |
+| ----------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------ |
+| `ENVIRONMENT`                                         | backend       | `development`, `test` or `production`. Production disables `/api/docs`                           |
+| `LOG_LEVEL`                                           | backend       | `DEBUG`, `INFO`, `WARNING`, `ERROR`                                                              |
+| `DEFAULT_TIMEZONE`                                    | backend       | IANA name; default `Asia/Kolkata`. Only the initial value: the timezone is then set in Settings  |
+| `DATABASE_URL`                                        | backend       | Must use `postgresql+psycopg://`. Compose builds it from `POSTGRES_*`                            |
+| `TEST_DATABASE_URL`                                   | tests         | Separate database; tests drop and recreate its schema                                            |
+| `WORKER_HEARTBEAT_SECONDS`                            | worker, api   | 5–300, default 30                                                                                |
+| `FILE_STORAGE_DIR`                                    | api, worker   | Uploaded files. Default `data/files` (host); `/data/files` on the `files` volume in compose      |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | compose       | Use a URL-safe password (e.g. `openssl rand -hex 24`)                                            |
+| `POSTGRES_PORT`                                       | compose (dev) | Host port for the dev override                                                                   |
+| `SITE_ADDRESS`                                        | Caddy         | `:80` locally; the domain in production (Caddy provisions HTTPS)                                 |
+| `BIND_ADDRESS`                                        | compose       | Interface Caddy publishes on. Default `127.0.0.1`; production uses `0.0.0.0` behind the firewall |
+| `HTTP_PORT` / `HTTPS_PORT`                            | compose       | `80`/`443` in production                                                                         |
+| `API_ORIGIN`                                          | `next dev`    | Dev proxy target, default `http://127.0.0.1:8000`                                                |
+| `PUBLIC_BASE_URL`                                     | backend       | Bare origin you browse to. `https` in production. Builds the Google redirect URI                 |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`           | backend       | From the Google OAuth client. The secret is write-only config: masked in logs and `repr`         |
+| `OWNER_EMAIL`                                         | backend       | The one Google account allowed in. Matched case-insensitively, then pinned to its Google `sub`   |
+| `SESSION_IDLE_DAYS` / `SESSION_MAX_DAYS`              | backend       | Sign-out after this much inactivity (14) or this long in total (30)                              |
+| `EXTRA_ALLOWED_ORIGINS`                               | backend       | Comma-separated extra origins allowed to make writes. Normally empty                             |
+| `AUTH_DEV_LOGIN`                                      | backend       | `true` shows "Continue as local owner". Refused unless `ENVIRONMENT=development`                 |
+
+In production the backend, worker and migration all refuse to start unless `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET` and `OWNER_EMAIL` are set, `PUBLIC_BASE_URL` is `https` and
+`AUTH_DEV_LOGIN` is off.
+
+## Authentication
+
+Ethos has one user. Google is the only way in, and only the account in `OWNER_EMAIL` is admitted.
+
+**Flow.** `/login` → `GET /api/v1/auth/google/login` redirects to Google (authorisation code +
+PKCE, scopes `openid email` only) → Google returns to `/api/v1/auth/google/callback` → the backend
+exchanges the code, checks the ID token's issuer, audience, expiry and nonce, requires a
+_verified_ email equal to `OWNER_EMAIL`, and opens a session. The first admitted login pins the
+Google account's immutable `sub`; after that an identical email with a different `sub` is refused,
+so a recycled address cannot take the account over. Google's tokens are not stored: Ethos only
+needs to know who you are. (Calendar will add its own consent and encrypted token storage later.)
+
+**Sessions.** The cookie holds 32 random bytes; the database keeps only their SHA-256. The cookie
+is `HttpOnly`, `SameSite=Lax`, `Secure` over https (named `__Host-ethos_session` there, so a
+sibling subdomain cannot plant one). A session ends after `SESSION_IDLE_DAYS` without use, after
+`SESSION_MAX_DAYS` in total, on logout (server-side revoke, so a copied cookie dies too), on
+_Sign out everywhere_ (Settings → Account), or when `OWNER_EMAIL` changes.
+
+**Enforcement.** Every `/api/v1` route needs a session except `/health`, `/health/live` and the
+sign-in routes themselves; routers are added to a protected group by default, and a test walks the
+OpenAPI schema calling every operation anonymously, so a new unprotected route fails the suite.
+The Next.js `proxy.ts` also turns away page requests that carry no session cookie, but that is only
+a convenience: the API is the gate.
+
+**CSRF.** Writes need the session's `X-CSRF-Token` (served by `GET /auth/session`, which the
+frontend client attaches and refreshes on its own) and, when the browser sends an `Origin`, one
+that matches `PUBLIC_BASE_URL` or `EXTRA_ALLOWED_ORIGINS`.
+
+**Capture tokens.** The iPhone Shortcut and browser clipper keep using `Authorization: Bearer eth_…`.
+Those tokens work only on `POST /capture`, `GET /clip/folders` and `POST /clip`; they are not
+sessions, are exempt from CSRF (they are not ambient browser credentials) and cannot reach any owner
+route. Creating, listing and revoking tokens needs the owner session.
+
+**Local development without Google.** `.env.example` sets `AUTH_DEV_LOGIN=true`, which shows
+_Continue as local owner_ on `/login`. The setting is validated at start-up and refused in any
+environment but `development`, and dev sessions stop working the moment it is switched off. Set it
+to `false` once Google is configured.
+
+### Configure the Google OAuth client
+
+You need a Google account and a few minutes in the Google Cloud console
+(<https://console.cloud.google.com>). Labels move around occasionally; the ideas stay the same.
+
+1. **Project.** Create a project (e.g. `ethos`). No billing is needed for sign-in.
+2. **Consent screen.** Open _Google Auth Platform_ (previously _APIs & Services → OAuth consent
+   screen_). App name `Ethos`, your email for support and contact, audience **External**.
+   Leave the publishing status on _Testing_ and add your own Google address under _Test users_;
+   that is enough for a one-person app. You do not need verification for `openid email`.
+3. **Client.** _Clients → Create client_, type **Web application**, name `Ethos local`.
+   Leave _Authorised JavaScript origins_ empty. Under _Authorised redirect URIs_ add exactly
+   `http://localhost:8080/api/v1/auth/google/callback` (use your `HTTP_PORT`).
+4. **Copy the credentials.** Google shows the client ID and secret once, on creation. Copy them
+   straight into `.env`; if you lose the secret, add a new one on the client page and delete the
+   old one.
+5. **Configure Ethos.** In `.env` set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OWNER_EMAIL`
+   (the same Google address) and `AUTH_DEV_LOGIN=false`, then `docker compose up -d`. Browse to
+   `http://localhost:8080` (not `127.0.0.1`: the redirect URI and cookie must use one host).
+6. **Production.** Make a **second** client, `Ethos production`, with the redirect URI
+   `https://<your-domain>/api/v1/auth/google/callback`, so a leaked local `.env` never exposes the
+   production secret and each can be revoked on its own.
+
+Later, when Calendar is added, its scope is sensitive. A _Testing_ app's Calendar refresh tokens
+expire after 7 days, so you will then move the app to _In production_ (it stays unverified, which
+only means Google shows an "unverified app" screen to you, the sole user).
+
+### Handling secrets
+
+- Secrets exist only in `.env` (git-ignored: `.env` and `.env.*`, only `.env.example` is tracked;
+  CI fails if any other env file is committed) and in the container environment compose builds
+  from it. Nothing is baked into an image or written to the database in plain text.
+- On the server: `chmod 600 .env`, owned by the deploy user, kept out of backups you sync
+  off-server unless they are encrypted (the database backups already are).
+- Keep a copy of the Google client secret in your password manager. If it leaks: create a new
+  secret on the client, update `.env`, `docker compose up -d`, delete the old secret.
+- The settings model masks secret values in `repr`, `model_dump` and validation errors (tests
+  assert this). The auth code logs reason codes only, never tokens, codes or emails.
+- Never paste a secret into an issue, a chat or a commit. The deployment workflow will read
+  production values from GitHub encrypted secrets when it is added.
 
 ## API
 
@@ -372,8 +461,8 @@ A capture runs through the same deterministic parser as the palette. Clear comma
 duplicate) or plain text is stored whole in the Inbox, marked `shortcut`. A `201` always means
 the text is stored; the JSON `message` says where. The Shortcut steps are listed in Settings.
 
-Until Google sign-in lands, the token management endpoints are as open as the rest of the local
-API; the capture endpoint already refuses anything without a live token.
+Creating and revoking tokens needs the owner's signed-in session; the capture and clip endpoints
+accept only a live token (see [Authentication](#authentication)).
 
 ### Records over time
 
@@ -435,7 +524,22 @@ Backups, the restore drill, rollback and recovery are in [`ops/README.md`](ops/R
 
 ## Deployment
 
-Not wired up yet; it comes in the next Phase 0 slice and needs the VPS and domain (see the
-procurement list in the roadmap). The shape will be: GitHub Actions passes CI, then connects
-over SSH to the VPS, builds images tagged with the commit SHA, runs `migrate`, restarts the
-services and keeps the previous tag for manual rollback.
+The deployment workflow is not wired up yet; it needs the server and domain (see the procurement
+list in the roadmap). The shape will be: GitHub Actions passes CI, then connects over SSH to the
+server, builds images tagged with the commit SHA, runs `migrate`, restarts the services and keeps
+the previous tag for manual rollback.
+
+Production is one Ubuntu host running this same Compose stack, initially an AWS Lightsail
+instance in Mumbai (`ap-south-1`) and later possibly any VPS: nothing in the stack depends on AWS
+services, so moving is a backup, restore and DNS change. When the host exists:
+
+1. Give it a static IP and point the domain's A record at it.
+2. Open only 22 (restrict to your IP), 80 and 443 in the provider firewall and `ufw`. PostgreSQL
+   is never published; the dev override that publishes it is not loaded in production.
+3. Copy `.env.example` to `.env` on the host and set `ENVIRONMENT=production`,
+   `SITE_ADDRESS=<domain>`, `PUBLIC_BASE_URL=https://<domain>`, `BIND_ADDRESS=0.0.0.0`,
+   `HTTP_PORT=80`, `HTTPS_PORT=443`, `AUTH_DEV_LOGIN=false`, the production Google client and
+   `OWNER_EMAIL`, plus a long random `POSTGRES_PASSWORD`. `chmod 600 .env`.
+4. `docker compose -f compose.yaml up -d --build`. Caddy obtains the certificate on first request.
+   The API will not start if any sign-in value is missing or `PUBLIC_BASE_URL` is not `https`.
+5. Sign in once from the owner account, then check `docker compose ps` and `/api/v1/health`.

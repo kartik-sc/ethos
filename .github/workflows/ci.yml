@@ -13,6 +13,15 @@ permissions:
   contents: read
 
 jobs:
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: No env files committed
+        run: |
+          tracked=$(git ls-files | grep -E '(^|/)\.env($|\.)' | grep -vE '(^|/)\.env\.example$' || true)
+          if [ -n "$tracked" ]; then echo "Committed env files:"; echo "$tracked"; exit 1; fi
+
   backend:
     runs-on: ubuntu-24.04
     defaults:

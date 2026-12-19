@@ -18,7 +18,10 @@ This is the short execution checklist. The full product and technical requiremen
 
 ## Phase 1 — Usable personal workspace
 
-- [ ] Google OAuth single-user login and owner allowlist. *(waiting on the owner's OAuth client)*
+- [x] Google OAuth single-user login and owner allowlist. *(authorisation code + PKCE, `OWNER_EMAIL` allowlist pinned to the Google `sub`; verified against a faked Google and in a real browser with the dev login. Signing in through real Google waits on the owner's OAuth client: see README → Authentication)*
+- [x] Server-side sessions, logout, sign-out-everywhere and CSRF protection; every API route gated except `/health*` and sign-in (a test calls every OpenAPI operation anonymously).
+- [x] Capture tokens (Shortcut, clipper) kept separate from sessions: bearer-only, scoped to `/capture` and `/clip*`.
+- [x] Production sign-in configuration validated at start-up; env-file hygiene check in CI.
 - [x] Core data model and migrations.
 - [x] Tasks, projects, goals and habits CRUD.
 - [x] Chronological Inbox with process/edit/dismiss/convert actions.
@@ -97,9 +100,9 @@ The first prototype runs entirely on the owner's machine (`docker compose up`). 
 VPS procurement may depend on a server, domain or public URL; integrations use localhost
 redirect URIs and show an honest "not connected" state until credentials exist.
 
-- Select a VPS after checking current total price, latency, CPU/RAM, NVMe, transfer, support and recovery features. Target 4 vCPU, 8 GB RAM, 100–160 GB NVMe; budget target ₹700–₹1,200/month with up to ₹1,800 if justified.
+- Initial host: AWS Lightsail, Mumbai (`ap-south-1`), running the same Docker Compose stack; nothing depends on AWS services, so a later move to an independent VPS is a restore plus DNS change. Needs the owner's approval before anything paid is created. Check the current plan price against the budget first: target 4 vCPU, 8 GB RAM, 100–160 GB NVMe at ₹700–₹1,200/month (up to ₹1,800 if justified) may not fit a Lightsail plan of that size.
 - Configure a domain and DNS.
-- Create Google OAuth credentials and approve required scopes.
+- Create Google OAuth credentials (steps in README → Authentication; one client for local, a second for production) and approve required scopes. Calendar scopes come with the Calendar milestone.
 - Select an approved WhatsApp Business provider and review pricing/approval requirements.
 - Select the natural-language model/provider and a usage budget.
 - Select independent off-server backup storage.
