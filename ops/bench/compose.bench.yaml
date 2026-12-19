@@ -1,0 +1,7 @@
+# Bench-only: the Caddyfile is bind-mounted from inside the box, not from the Windows host.
+services:
+  caddy:
+    volumes: !override
+      - /bench/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config

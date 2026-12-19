@@ -100,7 +100,7 @@ The first prototype runs entirely on the owner's machine (`docker compose up`). 
 VPS procurement may depend on a server, domain or public URL; integrations use localhost
 redirect URIs and show an honest "not connected" state until credentials exist.
 
-- Initial host: AWS Lightsail, Mumbai (`ap-south-1`), running the same Docker Compose stack; nothing depends on AWS services, so a later move to an independent VPS is a restore plus DNS change. Needs the owner's approval before anything paid is created. Check the current plan price against the budget first: target 4 vCPU, 8 GB RAM, 100–160 GB NVMe at ₹700–₹1,200/month (up to ₹1,800 if justified) may not fit a Lightsail plan of that size.
+- Initial host: AWS Lightsail, Mumbai (`ap-south-1`), running the same Docker Compose stack; nothing depends on AWS services, so a later move to an independent VPS is a restore plus DNS change. Needs the owner's approval before anything paid is created. Sizing is measured, not guessed: the 2 vCPU / 2 GB plan (US$12) is sufficient and 4 GB is not needed; conditions and upgrade triggers are in `ops/bench/SIZING_REPORT.md`. The earlier 4 vCPU / 8 GB target is far beyond the measured need.
 - Configure a domain and DNS.
 - Create Google OAuth credentials (steps in README → Authentication; one client for local, a second for production) and approve required scopes. Calendar scopes come with the Calendar milestone.
 - Select an approved WhatsApp Business provider and review pricing/approval requirements.

@@ -33,3 +33,4 @@ Thumbs.db
 .playwright-mcp/
 data/
 backups/
+ops/bench/results/
