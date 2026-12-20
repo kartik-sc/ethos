@@ -515,31 +515,35 @@ then the oldest task. "Today" is the owner's timezone (Settings → Time). An ov
 until local midnight or until the chosen task is closed, and every override is stored in
 `next_action_overrides` for later pattern reports.
 
-> Not yet: the API has no authentication (Google sign-in is the next owner-dependent slice), and
-> Trash is not purged after 30 days yet. Neither matters while Ethos only runs locally.
-
 ## Operations
 
 Backups, the restore drill, rollback and recovery are in [`ops/README.md`](ops/README.md).
 
 ## Deployment
 
-The deployment workflow is not wired up yet; it needs the server and domain (see the procurement
-list in the roadmap). The shape will be: GitHub Actions passes CI, then connects over SSH to the
-server, builds images tagged with the commit SHA, runs `migrate`, restarts the services and keeps
-the previous tag for manual rollback.
+Production is one Ubuntu 24.04 host running this same Compose stack: an AWS Lightsail 2 GB
+instance in Mumbai (`ap-south-1`) first, any VPS later. Nothing in the stack depends on AWS.
+Ingress is Tailscale Serve (HTTPS on the tailnet) in front of Caddy on loopback; there is no public
+web port. The deployment is wired up and rehearsed, and waits only on the accounts and the host.
 
-Production is one Ubuntu host running this same Compose stack, initially an AWS Lightsail
-instance in Mumbai (`ap-south-1`) and later possibly any VPS: nothing in the stack depends on AWS
-services, so moving is a backup, restore and DNS change. When the host exists:
+- **CI/CD** (`.github/workflows/`): a push to `main` runs the checks (`ci.yml`), builds the backend
+  and web images once, pushes them to `ghcr.io` tagged with the commit (`deploy.yml`), and, when the
+  repository variable `DEPLOY_ENABLED` is `true`, ships the release to the host over Tailscale SSH
+  and runs `ops/deploy.sh`. `rollback.yml` is a manual run that puts a previous release back.
+  Nothing rolls back automatically and the database is never downgraded.
+- **Host** (`ops/provision/`): `bootstrap.sh` sets up a fresh Ubuntu 24.04 host (Docker, Tailscale,
+  deploy user, 2 GB swap, key-only SSH, firewall, security updates, backup and monitor timers);
+  `tailscale-serve.sh` publishes the app; `verify.sh` checks the result.
+- **Monitoring** (`ops/monitor/`): a stdlib-only script run every minute records memory, memory
+  stall, swap, disk, containers, API health, backups, Tailscale and unexpected listeners, and pings
+  a heartbeat URL so a stalled or unhealthy host alerts you even though it is unreachable from
+  outside.
+- **Backups**: daily, verified, encrypted with `age`, copied to any `rclone` remote (`ops/README.md`).
+- **Production variables** are in `ops/provision/env.production.example`; `ETHOS_IMAGE_PREFIX`,
+  `ETHOS_RELEASE` and `ETHOS_PULL_POLICY` switch Compose from local builds to the registry images.
+  Containers have memory ceilings (`mem_limit`) above the measured peaks, so a leak restarts one
+  container instead of starving the host.
 
-1. Give it a static IP and point the domain's A record at it.
-2. Open only 22 (restrict to your IP), 80 and 443 in the provider firewall and `ufw`. PostgreSQL
-   is never published; the dev override that publishes it is not loaded in production.
-3. Copy `.env.example` to `.env` on the host and set `ENVIRONMENT=production`,
-   `SITE_ADDRESS=<domain>`, `PUBLIC_BASE_URL=https://<domain>`, `BIND_ADDRESS=0.0.0.0`,
-   `HTTP_PORT=80`, `HTTPS_PORT=443`, `AUTH_DEV_LOGIN=false`, the production Google client and
-   `OWNER_EMAIL`, plus a long random `POSTGRES_PASSWORD`. `chmod 600 .env`.
-4. `docker compose -f compose.yaml up -d --build`. Caddy obtains the certificate on first request.
-   The API will not start if any sign-in value is missing or `PUBLIC_BASE_URL` is not `https`.
-5. Sign in once from the owner account, then check `docker compose ps` and `/api/v1/health`.
+**Step-by-step go-live, with exactly what needs your AWS, Tailscale, Google and GitHub accounts:
+[`ops/DEPLOY.md`](ops/DEPLOY.md).** The isolated rehearsal of the whole release path is
+`ops/bench/rehearse-deploy.sh`.

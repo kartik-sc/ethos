@@ -11,7 +11,7 @@ This is the short execution checklist. The full product and technical requiremen
 - [x] Add Docker Compose and Caddy configuration.
 - [x] Add environment variable validation and secret-safe configuration.
 - [x] Add health endpoints and local structured logs with rotation.
-- [ ] Add GitHub Actions checks and deployment workflow. *(checks done; deployment workflow pending VPS)*
+- [ ] Add GitHub Actions checks and deployment workflow. *(checks, image build/push, deploy and rollback workflows written and rehearsed in an isolated box; the first real deploy waits on the host and `DEPLOY_ENABLED`)*
 - [x] Establish typography, colour tokens, dark/light themes and responsive shell.
 
 **Gate:** local stack starts cleanly; migration works; CI passes; secrets are not committed.
@@ -80,13 +80,13 @@ This is the short execution checklist. The full product and technical requiremen
 
 ## Phase 5 — Production hardening
 
-- [ ] Daily local and encrypted off-server backups. *(`ops/backup.sh` done and tested locally; off-server target and VPS cron wait on procurement)*
+- [ ] Daily local and encrypted off-server backups. *(`ops/backup.sh`, the systemd timer and the age + rclone chain are done and rehearsed; the bucket and key wait on the owner)*
 - [x] At least seven-day backup retention.
 - [ ] Automated backup integrity check and failure alert. *(integrity checks done; alert needs a channel)*
 - [x] Restore drill for PostgreSQL and uploaded files. *(`ops/restore-drill.sh`)*
-- [ ] Health monitoring: host, database, API, worker, containers and uptime.
+- [ ] Health monitoring: host, database, API, worker, containers and uptime. *(`ops/monitor` + heartbeat written and tested; enabled after the first deploy)*
 - [x] Manual VPS recovery runbook.
-- [x] Manual application rollback runbook.
+- [x] Manual application rollback runbook. *(`ops/rollback.sh` and the Rollback workflow; skips `migrate` by design)*
 - [ ] Verify OAuth token encryption and encryption-key recovery procedure.
 - [ ] Review firewall, SSH, HTTPS, uploads, secrets and log redaction.
 - [ ] Confirm archive, Trash and project cascade behaviour.
@@ -100,10 +100,10 @@ The first prototype runs entirely on the owner's machine (`docker compose up`). 
 VPS procurement may depend on a server, domain or public URL; integrations use localhost
 redirect URIs and show an honest "not connected" state until credentials exist.
 
-- Initial host: AWS Lightsail, Mumbai (`ap-south-1`), running the same Docker Compose stack; nothing depends on AWS services, so a later move to an independent VPS is a restore plus DNS change. Needs the owner's approval before anything paid is created. Sizing is measured, not guessed: the 2 vCPU / 2 GB plan (US$12) is sufficient and 4 GB is not needed; conditions and upgrade triggers are in `ops/bench/SIZING_REPORT.md`. The earlier 4 vCPU / 8 GB target is far beyond the measured need.
-- Configure a domain and DNS.
+- Initial host: AWS Lightsail, Mumbai (`ap-south-1`), 2 vCPU / 2 GB plan, owner-selected; go-live steps in `ops/DEPLOY.md`, running the same Docker Compose stack; nothing depends on AWS services, so a later move to an independent VPS is a restore plus DNS change. Needs the owner's approval before anything paid is created. Sizing is measured, not guessed: the 2 vCPU / 2 GB plan (US$12) is sufficient and 4 GB is not needed; conditions and upgrade triggers are in `ops/bench/SIZING_REPORT.md`. The earlier 4 vCPU / 8 GB target is far beyond the measured need.
+- Domain: not needed for private access; the app is served at the host's `*.ts.net` name through Tailscale Serve. Needed only if a public endpoint is added later (for example a WhatsApp webhook).
 - Create Google OAuth credentials (steps in README → Authentication; one client for local, a second for production) and approve required scopes. Calendar scopes come with the Calendar milestone.
 - Select an approved WhatsApp Business provider and review pricing/approval requirements.
 - Select the natural-language model/provider and a usage budget.
-- Select independent off-server backup storage.
+- Select independent off-server backup storage (Backblaze B2 suggested; any S3-compatible store works). Steps in `ops/DEPLOY.md`, part 10.
 - Securely store a recovery copy of the OAuth-token encryption key.

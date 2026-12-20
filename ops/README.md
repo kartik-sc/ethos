@@ -1,7 +1,8 @@
 # Ethos operations
 
-Run everything from the repository root on the host that runs `docker compose`. Nothing here
-restores data or rolls back automatically; each recovery step is a deliberate, manual action.
+Run everything from the repository root on the host that runs `docker compose` (on the production
+host that is `/srv/ethos/current`). Nothing here restores data or rolls back automatically; each
+recovery step is a deliberate, manual action. Provisioning and go-live are in [`DEPLOY.md`](DEPLOY.md).
 
 ## Backups
 
@@ -17,27 +18,30 @@ Local sets older than `BACKUP_RETAIN_DAYS` (default 7) are pruned, but the newes
 always kept, so a week of failed runs never deletes the last good backups. A run writes
 `backups/last-success` or `backups/last-failure` and exits non-zero on failure.
 
-**Daily schedule (VPS).** As the deploy user, `crontab -e`:
+**Daily schedule (VPS).** `ethos-backup.timer` (installed by `provision/bootstrap.sh`, enabled
+by you after the first deploy) runs `ops/backup.sh` at 02:30 IST under a shared lock, so it never
+overlaps a deploy. Settings live in `/srv/ethos/backup.env`; sets go to `/srv/ethos/backups`.
+`journalctl -u ethos-backup` shows the last run. Deploys take their own short-lived set into
+`backups/predeploy/` (newest three kept) so they never push a daily set out of the seven.
 
-```cron
-30 2 * * * cd /srv/ethos && ops/backup.sh >> backups/backup.log 2>&1
-```
+Failure alerts: `ethos-monitor.timer` reads `last-success` / `last-failure` every minute and
+pings your heartbeat URL as failed when the last backup failed or is more than 50 hours old
+(warning from 26 hours). WhatsApp alerts wait for a provider.
 
-Failure alerts are not wired yet: they need a delivery channel (WhatsApp is pending provider
-selection). Until then, check `backups/last-success` and `backups/last-failure`.
-
-**Off-server copy.** Once the owner picks independent storage (see the roadmap's procurement
-list), install [`age`](https://age-encryption.org) and [`rclone`](https://rclone.org), configure
-an rclone remote, and set:
+**Off-server copy.** `age` and `rclone` are installed by the bootstrap. In `/srv/ethos/backup.env`:
 
 ```sh
 BACKUP_AGE_RECIPIENT=age1...          # public key; the private key never lives on the VPS
-BACKUP_RCLONE_REMOTE=offsite:ethos
+BACKUP_RCLONE_REMOTE=offsite:bucket/ethos
+RCLONE_CONFIG_OFFSITE_TYPE=b2         # or s3 for any S3-compatible store; keys in the same file
 ```
 
-The script then uploads an encrypted copy of each set and verifies it. It refuses to upload
-unencrypted. Keep the age private key offline, separate from the OAuth token encryption key, and
-test decrypting one copy after setup: `age -d -i key.txt set.tar.age | tar -t`.
+The script then uploads an encrypted copy of each set and verifies it with `rclone check`. It
+refuses to upload unencrypted. Remote retention is the bucket's lifecycle rule (30 days), so a
+compromised host cannot be used to prune history. Keep the age private key offline, separate from
+the OAuth token encryption key, and test decrypting one copy after setup:
+`age -d -i key.txt set.tar.age | tar -t`. This chain (dump, archive, encrypt, upload, check,
+decrypt, list) is exercised by `bench/rehearse-deploy.sh`.
 
 **Manual export** at any time: run `ops/backup.sh` and copy the newest set.
 
@@ -88,6 +92,9 @@ tags, version, content) was identical to live.
 
 ## Restoring for real
 
+On the production host the sets are in `/srv/ethos/backups` (and `backups/predeploy`), so read
+`backups/<set>` below as `/srv/ethos/backups/<set>`.
+
 Only when the owner decides the live data is lost or wrong. Take a fresh backup of the current
 state first, even if it looks broken. On Windows, run these from Git Bash with
 `MSYS_NO_PATHCONV=1` set. Otherwise the `-v` path is rewritten and the file step fails. Check
@@ -108,19 +115,32 @@ Afterwards, spot-check the restored data: row counts for the main tables, one no
 uploaded file downloaded through the API. `ops/restore-drill.sh` checks the backup set itself,
 not the live database, so it does not replace these checks.
 
-## Application rollback
+## Releases, deploys and application rollback
 
-Images are tagged with the release (`ETHOS_RELEASE`, the commit SHA in production). The
-previous tag stays on the host. To roll back the application, not the data:
+On the host, `/srv/ethos` holds `releases/<id>/` (compose file, Caddyfile and these scripts for one
+commit), `current` (a symlink to the active release), `state/` and the `.env` files. A release id
+is the first 12 characters of the commit; images are `${ETHOS_IMAGE_PREFIX}ethos-backend:<id>` and
+`ethos-web:<id>`.
+
+`ops/deploy.sh <id>` (the Deploy workflow runs it) checks the `.env`, free disk and the compose
+file, pulls the images, takes a pre-deploy backup, runs the **migration on its own first** (a failing
+migration therefore leaves the running release serving; Compose would otherwise have stopped it
+before reaching the migration), then replaces the services, waits for `/api/v1/health` to report `ok`
+and only then records the release as current. It stops at the first failure and does **not** roll
+back. `state/failed-release` records an attempt that began replacing containers.
+
+To go back, run the **Rollback** workflow, or on the host:
 
 ```sh
-docker image ls ethos-backend                   # find the previous tag
-ETHOS_RELEASE=<previous sha> docker compose -f compose.yaml up -d --no-build --wait
+/srv/ethos/current/ops/rollback.sh              # last healthy release if a deploy failed, otherwise the previous one
+/srv/ethos/current/ops/rollback.sh <id>         # a specific release still in /srv/ethos/releases
 ```
 
-Migrations are backward-compatible, so the previous release runs against the newer schema.
-The database is never downgraded automatically. If a migration itself must be undone, that is
-a separate, reviewed change.
+It uses that release's own compose file and **skips `migrate`**: an older Alembic cannot read a
+database that a newer release already migrated, so running it would fail. The database is never
+downgraded, which makes rollback safe only while migrations are additive. A migration that is not
+needs the restore procedure above. `bench/rehearse-deploy.sh` exercises deploy, a failing migration,
+rollback past a newer schema, an unreachable image and rollback with no argument in an isolated box.
 
 ## Service failures
 
@@ -133,8 +153,10 @@ a separate, reviewed change.
 
 ## Host recovery (VPS lost)
 
-1. Provision a new Ubuntu 24.04 VPS, SSH keys only, firewall open for 22 (restricted), 80, 443.
-2. Install Docker, clone the repository, restore `.env` from the owner's password manager.
-3. Fetch the newest off-server set, decrypt it with the age private key, and follow
-   *Restoring for real* (skipping the first backup step).
-4. Point DNS at the new host; Caddy issues certificates on first request.
+1. Provision a new Ubuntu 24.04 host and follow `DEPLOY.md` steps 5 to 7 (bootstrap, join the
+   tailnet as `ethos`, Serve). Delete the dead machine in the Tailscale console first to keep the
+   same address.
+2. Restore `/srv/ethos/.env`, `backup.env` and `monitor.env` from your password manager.
+3. Fetch the newest set from the bucket, decrypt it with the age private key, and follow
+   *Restoring for real* (skipping the first backup step) after the first deploy has created the stack.
+4. Run the Deploy workflow; enable the two timers.
