@@ -1,0 +1,48 @@
+// Tailnet policy for Ethos. Paste into https://login.tailscale.com/admin/acls/file, replacing the
+// "OWNER" placeholder with the email you sign in to Tailscale with, then Save. If the tailnet
+// already has rules you want to keep, merge these entries into it instead of replacing the file.
+//
+//   tag:ethos  the production host
+//   tag:ci     the GitHub Actions runner while a deploy is running (ephemeral node)
+//
+// Your own devices (laptop, iPhone) reach the app and the host; CI reaches only SSH on the host.
+{
+  "tagOwners": {
+    "tag:ethos": ["OWNER"],
+    "tag:ci": ["OWNER"]
+  },
+
+  "grants": [
+    // Your devices: the web app (HTTPS via Tailscale Serve) and SSH.
+    {
+      "src": ["autogroup:member"],
+      "dst": ["tag:ethos"],
+      "ip": ["tcp:443", "tcp:22"]
+    },
+    // Deploys: SSH only.
+    {
+      "src": ["tag:ci"],
+      "dst": ["tag:ethos"],
+      "ip": ["tcp:22"]
+    }
+  ],
+
+  "ssh": [
+    // You can log in as the admin or deploy user. "check" asks you to re-authenticate in the
+    // browser, so a stolen, unlocked laptop does not silently become root-equivalent.
+    {
+      "action": "check",
+      "src": ["autogroup:member"],
+      "dst": ["tag:ethos"],
+      "users": ["ubuntu", "deploy"]
+    },
+    // CI can only become the unprivileged deploy user (it is in the docker group, which is
+    // root-equivalent on that host, so keep this tag's secrets scoped to the production environment).
+    {
+      "action": "accept",
+      "src": ["tag:ci"],
+      "dst": ["tag:ethos"],
+      "users": ["deploy"]
+    }
+  ]
+}

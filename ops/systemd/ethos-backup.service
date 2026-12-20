@@ -1,0 +1,17 @@
+[Unit]
+Description=Ethos backup (database, files, encrypted off-server copy)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/srv/ethos/current
+Environment=BACKUP_DIR=/srv/ethos/backups
+Environment=COMPOSE_ENV_FILES=/srv/ethos/.env,/srv/ethos/state/release.env
+Environment=COMPOSE_PROJECT_NAME=ethos
+EnvironmentFile=-/srv/ethos/backup.env
+ExecStart=/usr/bin/flock -w 1800 /srv/ethos/state/ops.lock /srv/ethos/current/ops/backup.sh
+TimeoutStartSec=2h
+Nice=10
+IOSchedulingClass=idle
