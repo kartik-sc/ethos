@@ -1,14 +1,19 @@
 name: ethos
 
+# Memory ceilings (mem_limit) sit well above the measured peaks (ops/bench/SIZING_REPORT.md) so a
+# leak kills and restarts one container instead of starving the whole 2 GB host.
 x-logging: &logging
   driver: json-file
   options:
     max-size: "10m"
     max-file: "5"
 
+# Images are built locally by default. Production sets ETHOS_IMAGE_PREFIX (for example
+# "ghcr.io/owner/", with the trailing slash), ETHOS_PULL_POLICY=missing and ETHOS_RELEASE to the
+# commit tag CI pushed, so the host pulls the images CI built instead of compiling anything.
 x-backend: &backend
-  image: ethos-backend:${ETHOS_RELEASE:-local}
-  pull_policy: never
+  image: ${ETHOS_IMAGE_PREFIX:-}ethos-backend:${ETHOS_RELEASE:-local}
+  pull_policy: ${ETHOS_PULL_POLICY:-never}
   logging: *logging
   environment:
     ENVIRONMENT: ${ENVIRONMENT:-production}
@@ -31,6 +36,7 @@ services:
     image: postgres:18-alpine
     restart: unless-stopped
     logging: *logging
+    mem_limit: 512m
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
@@ -49,6 +55,7 @@ services:
     build: ./backend
     command: ["alembic", "upgrade", "head"]
     restart: "no"
+    mem_limit: 256m
     depends_on:
       db:
         condition: service_healthy
@@ -57,6 +64,7 @@ services:
     <<: *backend
     command: ["python", "-m", "app.server"]
     restart: unless-stopped
+    mem_limit: 768m
     volumes:
       - files:/data/files
     depends_on:
@@ -72,6 +80,7 @@ services:
     <<: *backend
     command: ["python", "-m", "app.worker.main"]
     restart: unless-stopped
+    mem_limit: 384m
     volumes:
       - files:/data/files
     stop_grace_period: 20s
@@ -80,10 +89,12 @@ services:
         condition: service_completed_successfully
 
   web:
-    image: ethos-web:${ETHOS_RELEASE:-local}
+    image: ${ETHOS_IMAGE_PREFIX:-}ethos-web:${ETHOS_RELEASE:-local}
+    pull_policy: ${ETHOS_PULL_POLICY:-never}
     build: ./frontend
     restart: unless-stopped
     logging: *logging
+    mem_limit: 384m
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 15s
@@ -94,6 +105,7 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     logging: *logging
+    mem_limit: 128m
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     # Loopback only by default, so a local stack (which may use the dev sign-in shortcut) is not
