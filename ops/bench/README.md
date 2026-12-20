@@ -44,3 +44,23 @@ rest-of-machine modelled as a 410 MB ballast, limit 1900 MB), `peak-sweep.sh` (f
   90 s burst sometimes lasts about 50 s. Latencies use a monotonic clock and are unaffected.
 - Files above 4 MB are uploaded as zero-filled bytes, so backups of the seeded data compress better
   than real documents would.
+
+## Deployment rehearsal
+
+`rehearse-deploy.sh` runs the production release path (the scripts in `ops/`, unmodified) inside
+the same isolated box, with a throwaway local registry standing in for GitHub's. It checks deploy,
+redeploy with the pre-deploy backup, a failing migration leaving the old release serving, rollback
+past a newer schema, an unreachable image, rollback with no argument, the monitor, the encrypted
+off-server backup chain, the 25 MiB upload limit, the tag race and Caddy's forwarded-protocol
+handling. It ends with `N failure(s)` and exits non-zero on any.
+
+```sh
+MEM=2g EXTRA_IMAGES=registry:2 ops/bench/box.sh up
+docker build -t ethos-backend:rehearsal backend      # the code under test
+docker save ethos-backend:rehearsal | docker exec -i ethos-bench-box docker load
+ops/bench/rehearse-deploy.sh
+ops/bench/box.sh down
+```
+
+The monitor reports `*:2375` as an exposure there: that is the box's own Docker API, which a real
+host does not have.

@@ -214,16 +214,18 @@ Budget: about ₹1,000 vs ₹2,000 a month at roughly ₹84/US$ before tax (Mumb
 the console). The roadmap's ₹700-1,200 target fits the 2 GB plan, and the ₹1,800 ceiling does not fit
 4 GB. The spec's preferred 4 vCPU / 8 GB is far beyond what the measurements require.
 
-## Findings outside the sizing question (not fixed)
+## Findings outside the sizing question
 
-- **Caddy and the app disagree on the upload limit.** The app allows 25 MiB (26,214,400 bytes);
-  Caddy's `max_size 26MB` is decimal (26,000,000). A file between those sizes gets a 413 from Caddy
-  (the client sees a dropped connection). Reproduced three times at 26,213,376 bytes. Using
-  `26MiB` or `27MB` in the Caddyfile would remove the gap.
-- **First use of a new tag from two concurrent requests returns 500** (`uq_tags_name` violation in
-  `create_note`). Seen only with eight parallel note creations; unlikely for one owner, but an import
-  could hit it.
+- **Caddy and the app disagreed on the upload limit. Fixed.** The app allows 25 MiB (26,214,400
+  bytes); Caddy's `max_size 26MB` is decimal (26,000,000), so files in between got a 413 from
+  Caddy (the client saw a dropped connection). The Caddyfile now says `26MiB`; checked through the
+  real stack: exactly 25 MiB uploads, one byte more is refused by the app with a 413, 28 MB is
+  refused by Caddy.
+- **First use of a new tag from concurrent requests returned 500. Fixed.** `_tags` now inserts with
+  `ON CONFLICT DO NOTHING` in name order. Eight parallel note creations with one new tag gave seven
+  500s before and eight 201s after; `tests/test_note_tags.py` reproduces the race and fails on the
+  old code.
 - **Scheduling preview, analytics, habits and the notes tree scale with history** (4-10x slower at
-  4x data). Acceptable now; the first to watch.
+  4x data). Acceptable now; the first to watch. Not changed.
 - Two API log errors (`QueuePool limit of size 5 overflow 5 reached`) appeared only in the thrashing
   run above.

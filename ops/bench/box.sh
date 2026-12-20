@@ -3,6 +3,7 @@
 # hard CPU and memory limits (no swap) and its own volume. Never touches the real Ethos stack.
 #
 #   MEM=2g CPUS=2 ops/bench/box.sh up      create the box and load the already-built images
+#                                          (EXTRA_IMAGES="registry:2 ..." loads more)
 #   ops/bench/box.sh down                  remove the box and its volume
 set -Eeuo pipefail
 export MSYS_NO_PATHCONV=1
@@ -13,7 +14,8 @@ MEM="${MEM:-2g}"
 CPUS="${CPUS:-2}"
 DOCKER_PORT="${DOCKER_PORT:-23750}"
 WEB_PORT="${WEB_PORT:-18080}"
-IMAGES=(ethos-backend:local ethos-web:local postgres:18-alpine caddy:2-alpine)
+# shellcheck disable=SC2206  # EXTRA_IMAGES is a space-separated list on purpose
+IMAGES=(ethos-backend:local ethos-web:local postgres:18-alpine caddy:2-alpine ${EXTRA_IMAGES:-})
 
 up() {
   docker run -d --name "$BOX" --privileged \
