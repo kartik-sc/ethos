@@ -8,6 +8,7 @@ Type=oneshot
 User=deploy
 WorkingDirectory=/srv/ethos/current
 Environment=BACKUP_DIR=/srv/ethos/backups
+Environment=BACKUP_AGE_BIN=/usr/local/bin/age
 Environment=COMPOSE_ENV_FILES=/srv/ethos/.env,/srv/ethos/state/release.env
 Environment=COMPOSE_PROJECT_NAME=ethos
 EnvironmentFile=-/srv/ethos/backup.env

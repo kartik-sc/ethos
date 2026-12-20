@@ -7,6 +7,7 @@
 #   BACKUP_DIR            where backups go (default: ./backups, outside any container)
 #   BACKUP_RETAIN_DAYS    keep local backups this many days (default 7, never fewer than 7 sets)
 #   BACKUP_AGE_RECIPIENT  age public key; when set, an encrypted copy is made for off-server use
+#   BACKUP_AGE_BIN        age executable (default age; the systemd unit pins /usr/local/bin/age)
 #   BACKUP_RCLONE_REMOTE  rclone destination (e.g. "offsite:ethos"); requires the recipient
 #
 # Exit status is non-zero on any failure, and `last-failure` records why, so a cron wrapper or
@@ -15,10 +16,14 @@
 set -Eeuo pipefail
 export MSYS_NO_PATHCONV=1  # Git Bash on Windows would rewrite container paths
 
-cd "$(dirname "$0")/.."
+HERE="$(cd "$(dirname "$0")" && pwd -P)"
+# shellcheck source=lib/age.sh
+. "$HERE/lib/age.sh"
+cd "$HERE/.."
 
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
 RETAIN_DAYS="${BACKUP_RETAIN_DAYS:-7}"
+AGE_BIN="${BACKUP_AGE_BIN:-age}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 SET="$BACKUP_DIR/$STAMP"
 COMPOSE=(docker compose)
@@ -27,10 +32,19 @@ fail() {
   mkdir -p "$BACKUP_DIR"
   printf '%s %s\n' "$(date -u +%FT%TZ)" "$1" > "$BACKUP_DIR/last-failure"
   echo "backup failed: $1" >&2
-  rm -rf "$SET"
+  rm -rf "$SET" "$SET.tar.age"
   exit 1
 }
 trap 'fail "unexpected error on line $LINENO"' ERR
+
+if [ -n "${BACKUP_AGE_RECIPIENT:-}" ]; then
+  case "$BACKUP_AGE_RECIPIENT" in
+    AGE-SECRET-KEY*) fail "BACKUP_AGE_RECIPIENT holds a private key; it must be the public key" ;;
+  esac
+  check_age_recipient "$AGE_BIN" "$BACKUP_AGE_RECIPIENT" || fail "age cannot encrypt to the configured recipient"
+elif [ -n "${BACKUP_RCLONE_REMOTE:-}" ]; then
+  fail "BACKUP_RCLONE_REMOTE is set without BACKUP_AGE_RECIPIENT; refusing to upload unencrypted"
+fi
 
 mkdir -p "$SET"
 umask 077
@@ -51,17 +65,16 @@ tar --force-local -tzf "$SET/files.tar.gz" > /dev/null || fail "file archive doe
 (cd "$SET" && sha256sum ethos.dump files.tar.gz > SHA256SUMS)
 
 if [ -n "${BACKUP_AGE_RECIPIENT:-}" ]; then
-  echo "encrypting off-server copy"
-  tar --force-local -C "$BACKUP_DIR" -cf - "$STAMP" | age -r "$BACKUP_AGE_RECIPIENT" > "$SET.tar.age" \
+  echo "encrypting off-server copy for recipient $(recipient_fingerprint "$BACKUP_AGE_RECIPIENT")"
+  tar --force-local -C "$BACKUP_DIR" -cf - "$STAMP" | "$AGE_BIN" -r "$BACKUP_AGE_RECIPIENT" > "$SET.tar.age" \
     || fail "encryption failed"
+  [ -s "$SET.tar.age" ] || fail "encrypted copy is empty"
   if [ -n "${BACKUP_RCLONE_REMOTE:-}" ]; then
     rclone copy "$SET.tar.age" "$BACKUP_RCLONE_REMOTE" || fail "off-server copy failed"
     rclone check --one-way "$SET.tar.age" "$BACKUP_RCLONE_REMOTE" \
       || fail "off-server copy does not match"
   fi
   rm -f "$SET.tar.age"
-elif [ -n "${BACKUP_RCLONE_REMOTE:-}" ]; then
-  fail "BACKUP_RCLONE_REMOTE is set without BACKUP_AGE_RECIPIENT; refusing to upload unencrypted"
 fi
 
 echo "pruning"

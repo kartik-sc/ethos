@@ -4,7 +4,8 @@
 #
 #   sudo bash ops/provision/bootstrap.sh
 #
-# Installs Docker and Tailscale from their official repositories; creates the unprivileged
+# Installs Docker and Tailscale from their official repositories and a pinned, checksum-verified
+# age release (the Ubuntu package is too old for post-quantum keys); creates the unprivileged
 # `deploy` user and /srv/ethos; adds a 2 GB swap file; hardens SSH; enables the host firewall and
 # unattended security updates; installs the backup and monitor timers (not enabled until the first
 # deploy works). It does not join the tailnet or touch Google: those need the owner.
@@ -18,6 +19,8 @@ AUTO_REBOOT_TIME="${AUTO_REBOOT_TIME:-22:30}"
 ETHOS_HOME=/srv/ethos
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 OPS_DIR="$(dirname "$HERE")"
+# shellcheck source=../lib/age.sh
+. "$OPS_DIR/lib/age.sh"
 
 say() { printf '\n==> %s\n' "$*"; }
 used_mb() { free -m | awk '/^Mem:/ {print $3}'; }
@@ -42,8 +45,14 @@ fi
 
 say "Packages"
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl gnupg ufw unattended-upgrades age rclone jq openssl \
+apt-get install -y -qq ca-certificates curl gnupg ufw unattended-upgrades rclone jq openssl \
   python3 util-linux > /dev/null
+
+say "age $AGE_VERSION (pinned, SHA-256 verified; replaces the Ubuntu package)"
+if dpkg -s age > /dev/null 2>&1; then
+  apt-get purge -y -qq age > /dev/null
+fi
+install_age
 
 say "Docker Engine and Compose (official repository)"
 install -m 0755 -d /etc/apt/keyrings
