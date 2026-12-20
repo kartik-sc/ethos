@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from typing import cast
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.goals.models import Goal
@@ -237,13 +238,17 @@ def _ensure_title_free(session: Session, title: str, exclude: uuid.UUID | None) 
 
 def _tags(session: Session, raw: list[str]) -> list[Tag]:
     names = normalize_tags(raw)
-    existing = {tag.name: tag for tag in session.scalars(select(Tag).where(Tag.name.in_(names)))}
-    tags = []
-    for name in names:
-        tag = existing.get(name) or Tag(name=name)
-        session.add(tag)
-        tags.append(tag)
-    return tags
+    if not names:
+        return []
+    # Two requests may introduce the same new tag at once. Inserting in name order, and letting
+    # the loser of a race skip the insert, avoids both a unique violation and a lock deadlock.
+    session.execute(
+        insert(Tag)
+        .values([{"name": name} for name in names])
+        .on_conflict_do_nothing(index_elements=["name"])
+    )
+    by_name = {tag.name: tag for tag in session.scalars(select(Tag).where(Tag.name.in_(names)))}
+    return [by_name[name] for name in names]
 
 
 def _resolve(session: Session, kind: LinkKind, name: str) -> uuid.UUID | None:
