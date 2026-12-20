@@ -28,7 +28,11 @@ Failure alerts: `ethos-monitor.timer` reads `last-success` / `last-failure` ever
 pings your heartbeat URL as failed when the last backup failed or is more than 50 hours old
 (warning from 26 hours). WhatsApp alerts wait for a provider.
 
-**Off-server copy.** `age` and `rclone` are installed by the bootstrap. In `/srv/ethos/backup.env`:
+**Off-server copy.** `rclone` comes from apt; `age` is a pinned, SHA-256-verified 1.4.0 release in
+`/usr/local/bin` (the Ubuntu package is 1.1.1 and cannot encrypt to the post-quantum keys that
+`age-keygen` makes by default). The bootstrap removes the apt package, and the backup unit sets
+`BACKUP_AGE_BIN=/usr/local/bin/age`, so the executable is never picked by `PATH`. In
+`/srv/ethos/backup.env`:
 
 ```sh
 BACKUP_AGE_RECIPIENT=age1...          # public key; the private key never lives on the VPS
@@ -36,12 +40,21 @@ BACKUP_RCLONE_REMOTE=offsite:bucket/ethos
 RCLONE_CONFIG_OFFSITE_TYPE=b2         # or s3 for any S3-compatible store; keys in the same file
 ```
 
-The script then uploads an encrypted copy of each set and verifies it with `rclone check`. It
-refuses to upload unencrypted. Remote retention is the bucket's lifecycle rule (30 days), so a
-compromised host cannot be used to prune history. Keep the age private key offline, separate from
-the OAuth token encryption key, and test decrypting one copy after setup:
-`age -d -i key.txt set.tar.age | tar -t`. This chain (dump, archive, encrypt, upload, check,
-decrypt, list) is exercised by `bench/rehearse-deploy.sh`.
+Before dumping anything the script proves that age can encrypt to the recipient (a one-word
+probe; nothing is printed but the verdict) and logs the recipient's fingerprint. A bad recipient, a
+private key pasted by mistake, or an age that is too old fails the run immediately, records
+`last-failure` for the monitor and leaves no files behind. The script then uploads an encrypted copy
+of each set and verifies it with `rclone check`. It refuses to upload unencrypted.
+
+Remote retention is the bucket's lifecycle rule, not the server's, so a compromised host cannot
+prune history. The rule must **hide** files after N days and delete them a day later; the "keep
+prior versions" presets never expire uniquely named files (`ops/DEPLOY.md`, step 10.2). Keep the age
+private key offline, separate from the OAuth token encryption key, named after its fingerprint, and
+test decrypting one copy after setup: `age -d -i ethos-backup-<fingerprint>.key set.tar.age | tar -t`.
+
+Tests: `bash ops/test/age-backup.test.sh` (install checksum, key round trips, preflight, `backup.sh`
+end to end with stubbed docker/rclone) and `python3 -m unittest discover -s ops/lib` run in CI; the
+whole chain is also exercised by `bench/rehearse-deploy.sh`.
 
 **Manual export** at any time: run `ops/backup.sh` and copy the newest set.
 
