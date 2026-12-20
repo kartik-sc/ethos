@@ -1,9 +1,10 @@
 name: CI
 
+# Pushes to main run these checks through deploy.yml, which builds and deploys only if they pass.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -75,7 +76,29 @@ jobs:
       - run: node --test ../extension/markdown.test.mjs
       - run: pnpm build
 
+  ops:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Shell scripts
+        run: shellcheck -x --source-path=SCRIPTDIR ops/*.sh ops/lib/*.sh ops/provision/*.sh
+      - name: Monitor tests
+        run: python3 -m unittest discover -s ops/monitor -v
+      - name: Compose file, local and production settings
+        run: |
+          printf 'POSTGRES_USER=u\nPOSTGRES_PASSWORD=p\nPOSTGRES_DB=d\n' > "$RUNNER_TEMP/ci.env"
+          docker compose --env-file "$RUNNER_TEMP/ci.env" config -q
+          ETHOS_IMAGE_PREFIX=ghcr.io/o/ ETHOS_RELEASE=abc1234 ETHOS_PULL_POLICY=missing \
+            docker compose --env-file "$RUNNER_TEMP/ci.env" config --images
+      - name: Caddyfile
+        run: >-
+          docker run --rm -i caddy:2-alpine
+          sh -c 'cat > /tmp/Caddyfile && caddy validate --config /tmp/Caddyfile --adapter caddyfile'
+          < Caddyfile
+
   images:
+    # On main the deploy workflow builds the same images and pushes them, so build once there.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     needs: [backend, frontend]
     steps:

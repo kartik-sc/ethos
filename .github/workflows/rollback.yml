@@ -1,0 +1,50 @@
+name: Rollback
+
+# Puts a previous release back in service, application only. The database is never downgraded
+# (migrations are additive, so the older release runs against the newer schema). Run it from the
+# Actions tab after a bad deploy, or whenever the owner decides.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release to return to (12-character commit id). Empty means the previous release.
+        required: false
+        default: ""
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    runs-on: ubuntu-24.04
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      RELEASE: ${{ inputs.release }}
+    steps:
+      - name: Check the release id
+        run: |
+          [[ -z "$RELEASE" || "$RELEASE" =~ ^[0-9a-f]{7,40}$ ]] || { echo "not a release id: $RELEASE"; exit 1; }
+      - uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          ping: ${{ vars.DEPLOY_HOST }}
+      - name: Roll back
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
+            "deploy@$DEPLOY_HOST" "/srv/ethos/current/ops/rollback.sh $RELEASE --login-stdin $REGISTRY_USER"
+      - name: Deploy log from the host
+        if: always()
+        run: ssh -o StrictHostKeyChecking=accept-new "deploy@$DEPLOY_HOST" 'tail -n 25 /srv/ethos/state/deploys.log' || true
