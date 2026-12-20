@@ -26,7 +26,7 @@ Moving provider is in *Moving to another host* at the end.
 | Lightsail 2 GB plan, Mumbai | about US$12/month plus tax (confirm in the console before you click Create) |
 | Static IP | free while attached to an instance |
 | Lightsail snapshot (optional, manual) | billed per GB-month on the 60 GB disk, roughly US$3/month while one exists |
-| Tailscale Personal, GitHub Actions and Packages, healthchecks.io, Google OAuth | free at this size (GitHub Packages gives private packages 500 MB on the free plan; see *Housekeeping*) |
+| Tailscale Personal, GitHub Actions and Packages, healthchecks.io, Google OAuth | free at this size (the repository is public, so Packages is free) |
 | Backblaze B2 (or any S3 store) | free to 10 GB, then about US$6 per TB-month |
 
 ## Part 1: accounts and settings (no server needed, order matters little)
@@ -239,10 +239,11 @@ current one are kept on disk with their images (`KEEP_RELEASES`, default 3).
 
 ## Housekeeping
 
-- **GitHub Packages storage:** each push stores two images; layers are shared between releases, so
-  growth is small, but the free plan allows 500 MB of private packages. If the repository is
-  private and the quota is reached, delete old versions of `ethos-backend` and `ethos-web` under
-  your profile → Packages (keep the last three). Public repositories are not limited.
+- **Images are public-repo packages:** the repository is public, so GitHub Packages storage and
+  transfer are free. A new package starts **private**; leave it private. The host pulls it with the
+  workflow's short-lived token (step 9.3 grants the repository access). Old versions pile up slowly,
+  since layers are shared; delete versions older than the last few under your profile → Packages now
+  and then.
 - **Secrets that exist:** Google client secret, database password, B2 key (all in `/srv/ethos/*.env`,
   mode 600, owner `deploy`), the two Tailscale values and nothing else in GitHub. The age private key is
   only on your side. None is in the repository or in a log.

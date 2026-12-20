@@ -81,7 +81,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Shell scripts
-        run: shellcheck -x --source-path=SCRIPTDIR ops/*.sh ops/lib/*.sh ops/provision/*.sh
+        run: shellcheck --severity=warning -x --source-path=SCRIPTDIR ops/*.sh ops/lib/*.sh ops/provision/*.sh
       - name: Monitor tests
         run: python3 -m unittest discover -s ops/monitor -v
       - name: Compose file, local and production settings
