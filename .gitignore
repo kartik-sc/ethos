@@ -34,3 +34,7 @@ Thumbs.db
 data/
 backups/
 ops/bench/results/
+
+# Secrets
+*.key
+*.age
