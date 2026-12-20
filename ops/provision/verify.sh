@@ -3,10 +3,12 @@
 # the number of failures. Run it after bootstrap, after the first deploy, and whenever in doubt.
 #
 #   sudo bash /srv/ethos/ops-bootstrap/provision/verify.sh
-# shellcheck disable=SC1091,SC2015  # `pass` cannot fail, so `a && pass || fail` is an if/else here
+# shellcheck disable=SC1090,SC1091,SC2015  # `pass` cannot fail, so `a && pass || fail` is an if/else here
 set -u
 
 ETHOS_HOME=/srv/ethos
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+. "$HERE/../lib/age.sh"
 failures=0
 pass() { printf 'PASS  %s\n' "$*"; }
 warn() { printf 'WARN  %s\n' "$*"; }
@@ -67,6 +69,35 @@ elif [ "$used" -le 515 ]; then
   warn "baseline memory ${used} MB is inside the 515 MB budget but above the 400 MB target; consider TRIM_SNAPD=1"
 else
   fail "baseline memory ${used} MB exceeds the 515 MB budget in ops/bench/SIZING_REPORT.md"
+fi
+
+backup_env="$ETHOS_HOME/backup.env"
+unit_age="$(systemctl show ethos-backup.service -p Environment --value 2> /dev/null | tr ' ' '\n' | sed -n 's/^BACKUP_AGE_BIN=//p')"
+[ "$unit_age" = "$AGE_INSTALL_DIR/age" ] && pass "ethos-backup.service pins $unit_age" \
+  || fail "ethos-backup.service does not pin $AGE_INSTALL_DIR/age (re-run bootstrap.sh to reinstall the units)"
+age_version="$("$AGE_INSTALL_DIR/age" --version 2> /dev/null | head -n 1)"
+[ "${age_version#v}" = "$AGE_VERSION" ] && pass "age $age_version (pinned, supports post-quantum keys)" \
+  || fail "age at $AGE_INSTALL_DIR is '${age_version:-missing}', expected $AGE_VERSION (re-run bootstrap.sh)"
+dpkg -s age > /dev/null 2>&1 && warn "the Ubuntu age package is installed; bootstrap.sh removes it so only $AGE_INSTALL_DIR/age exists"
+if [ -r "$backup_env" ]; then
+  recipient="$(grep -E '^BACKUP_AGE_RECIPIENT=' "$backup_env" | tail -n 1 | cut -d= -f2-)"
+  if [ -z "$recipient" ]; then
+    warn "BACKUP_AGE_RECIPIENT is empty: backups stay on this host only"
+  elif check_age_recipient "$AGE_INSTALL_DIR/age" "$recipient" 2> /dev/null; then
+    pass "age can encrypt to the configured recipient; fingerprint $(recipient_fingerprint "$recipient") must equal the one in your private key's file name"
+  else
+    fail "age cannot encrypt to BACKUP_AGE_RECIPIENT (it must be the public key from age-keygen -y)"
+  fi
+  if grep -qE '^BACKUP_RCLONE_REMOTE=.+' "$backup_env"; then
+    lifecycle="$( (set -a; . "$backup_env"; set +a; python3 "$HERE/../lib/b2_lifecycle.py") 2>&1)"
+    case $? in
+      0) pass "bucket lifecycle: $lifecycle" ;;
+      3) warn "bucket lifecycle not checked (not Backblaze B2): make sure the rule expires uniquely named files after at least 7 days" ;;
+      *) warn "bucket lifecycle: $lifecycle (ops/DEPLOY.md, step 10.2)" ;;
+    esac
+  fi
+else
+  warn "$backup_env is not readable by this user; run verify.sh with sudo to check the backup settings"
 fi
 
 for timer in ethos-backup ethos-monitor; do
