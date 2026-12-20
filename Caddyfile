@@ -1,3 +1,11 @@
+{
+	# Tailscale Serve (or any proxy on the host) terminates TLS in front of Caddy. Trusting private
+	# addresses keeps its X-Forwarded-Proto/Host, which the web app uses to build redirect URLs.
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
 {$SITE_ADDRESS::80} {
 	encode zstd gzip
 
@@ -12,7 +20,7 @@
 
 	handle /api/* {
 		request_body {
-			max_size 26MB
+			max_size 26MiB
 		}
 		reverse_proxy api:8000
 	}
