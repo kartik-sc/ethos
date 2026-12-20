@@ -40,8 +40,8 @@ mkdir "$WORK/serve" "$WORK/tampered"
 curl -fsSL -o "$WORK/serve/$asset" "https://github.com/FiloSottile/age/releases/download/v$AGE_VERSION/$asset"
 expect "downloaded asset matches the pinned checksum" test "$(sha256sum "$WORK/serve/$asset" | cut -d' ' -f1)" = "$(age_expected_sha256 "$arch")"
 { cat "$WORK/serve/$asset"; printf x; } > "$WORK/tampered/$asset"
-expect_not "refuses an asset whose checksum differs" \
-  env AGE_INSTALL_DIR="$WORK/refused" AGE_DOWNLOAD_BASE="file://$WORK/tampered" bash -c ". '$OPS/lib/age.sh'; install_age"
+refusal="$(env AGE_INSTALL_DIR="$WORK/refused" AGE_DOWNLOAD_BASE="file://$WORK/tampered" bash -c ". '$OPS/lib/age.sh'; install_age" 2>&1)"
+expect "refuses an asset whose checksum differs" grep -q "checksum mismatch" <<< "$refusal"
 expect "installs nothing when the checksum differs" test ! -e "$WORK/refused/age"
 
 AGE="$AGE_INSTALL_DIR/age"

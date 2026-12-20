@@ -81,9 +81,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Shell scripts
-        run: shellcheck --severity=warning -x --source-path=SCRIPTDIR ops/*.sh ops/lib/*.sh ops/provision/*.sh
-      - name: Monitor tests
-        run: python3 -m unittest discover -s ops/monitor -v
+        run: shellcheck --severity=warning -x --source-path=SCRIPTDIR ops/*.sh ops/lib/*.sh ops/provision/*.sh ops/test/*.sh
+      - name: Monitor and bucket lifecycle tests
+        run: |
+          python3 -m unittest discover -s ops/monitor -v
+          python3 -m unittest discover -s ops/lib -v
+      - name: Backup encryption (pinned age, key round trips, backup.sh end to end)
+        run: bash ops/test/age-backup.test.sh
       - name: Compose file, local and production settings
         run: |
           printf 'POSTGRES_USER=u\nPOSTGRES_PASSWORD=p\nPOSTGRES_DB=d\n' > "$RUNNER_TEMP/ci.env"
